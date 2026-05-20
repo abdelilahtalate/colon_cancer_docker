@@ -1,0 +1,50 @@
+# version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────
+#  Colon Cancer ML — Two-Container Architecture
+#
+#  trainer   → trains the model, saves pipeline.joblib to /shared_model
+#  inference → waits for model, serves FastAPI on http://localhost:8000
+#
+#  Both containers share the named volume "model_volume".
+# ─────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── Container 1: Model Trainer ──────────────────────────────────
+  trainer:
+    build:
+      context: ./trainer
+      dockerfile: Dockerfile
+    container_name: colon_cancer_trainer
+    volumes:
+      - model_volume:/shared_model       # writes pipeline.joblib here
+    networks:
+      - ml_network
+    restart: "no"                        # run once and exit
+
+  # ── Container 2: Inference API ──────────────────────────────────
+  inference:
+    build:
+      context: ./inference
+      dockerfile: Dockerfile
+    container_name: colon_cancer_inference
+    volumes:
+      - model_volume:/shared_model       # reads pipeline.joblib from here
+    ports:
+      - "8000:8000"
+    networks:
+      - ml_network
+    depends_on:
+      - trainer                          # ensures trainer starts first
+    restart: unless-stopped
+
+# ── Shared volume ────────────────────────────────────────────────
+volumes:
+  model_volume:
+    driver: local
+
+# ── Internal network ─────────────────────────────────────────────
+networks:
+  ml_network:
+    driver: bridge
